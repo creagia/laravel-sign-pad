@@ -4,11 +4,23 @@ const eSignpads = document.querySelectorAll('.e-signpad');
 
 let submitted = false;
 
+let pads = [];
+
 eSignpads.forEach(function(eSignpad) {
-    let signaturePad = new SignaturePad(eSignpad.querySelector('canvas')),
+    let canvas = eSignpad.querySelector('canvas'),
+        signaturePad = new SignaturePad(canvas),
         submit = eSignpad.querySelector('.sign-pad-button-submit'),
         clear = eSignpad.querySelector('.sign-pad-button-clear'),
         disabledWithoutSignature = parseInt(eSignpad.getAttribute('data-disabled-without-signature'));
+
+    pads.push({
+        canvas: canvas,
+        signaturePad: signaturePad,
+        submit: submit,
+        disabledWithoutSignature: disabledWithoutSignature,
+        width: canvas.width,
+        height: canvas.height,
+    });
 
     signaturePad.addEventListener("beginStroke", () => {
         if(disabledWithoutSignature) {
@@ -34,29 +46,39 @@ eSignpads.forEach(function(eSignpad) {
 });
 
 let resizeCanvas = () => {
-    document.querySelectorAll('.e-signpad').forEach(function(eSignpad) {
-        let canvas = eSignpad.querySelector('canvas'),
-            submit = eSignpad.querySelector('.sign-pad-button-submit'),
-            disabledWithoutSignature = parseInt(eSignpad.getAttribute('data-disabled-without-signature'));
+    pads.forEach(function(pad) {
+        let canvas = pad.canvas,
+            displayedWidth = canvas.clientWidth,
+            displayedHeight = canvas.clientHeight;
 
-        if (canvas.width > window.innerWidth) {
-            let signaturePad = new SignaturePad(eSignpad.querySelector('canvas'));
-            const ratio = Math.max(window.devicePixelRatio || 1, 1);
+        if (!displayedWidth || !displayedHeight) {
+            return;
+        }
 
-            if(disabledWithoutSignature) {
-                submit.setAttribute('disabled', 'disabled');
-            }
+        // SignaturePad maps the pointer in CSS pixels, so a pad shown smaller than its configured
+        // size needs a bitmap that matches what is on screen, or strokes land away from the pointer.
+        let ratio = 1,
+            width = pad.width,
+            height = pad.height;
 
-            signaturePad.addEventListener("beginStroke", () => {
-                if(disabledWithoutSignature) {
-                    submit.removeAttribute('disabled');
-                }
-            });
+        if (displayedWidth < pad.width) {
+            ratio = Math.max(window.devicePixelRatio || 1, 1);
+            width = Math.round(displayedWidth * ratio);
+            height = Math.round(displayedHeight * ratio);
+        }
 
-            canvas.width = canvas.offsetWidth * ratio;
-            canvas.height = canvas.offsetHeight * ratio;
-            canvas.getContext("2d").scale(ratio, ratio);
-            signaturePad.clear();
+        // Resizing the bitmap erases it, so leave the signature alone when the size has not changed.
+        if (canvas.width === width && canvas.height === height) {
+            return;
+        }
+
+        canvas.width = width;
+        canvas.height = height;
+        canvas.getContext("2d").scale(ratio, ratio);
+        pad.signaturePad.clear();
+
+        if(pad.disabledWithoutSignature) {
+            pad.submit.setAttribute('disabled', 'disabled');
         }
     });
 }
